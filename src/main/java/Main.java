@@ -80,7 +80,17 @@ public class Main {
                     i++;
                 }
                 i++;
-            } else if (c == '\\') {
+            
+            } else if (c == '"') {
+    i++;
+    while (i < input.length() && input.charAt(i) != '"') {
+        current.append(input.charAt(i));
+        i++;
+    }
+    i++;
+}
+            
+             else if (c == '\\') {
     i++;
     if (i < input.length()) {
         current.append(input.charAt(i));
