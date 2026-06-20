@@ -34,7 +34,6 @@ public class Main {
     }
 
     private static final List<BackgroundJob> activeJobs = new ArrayList<>();
-    private static int nextJobNumber = 1;
 
     public static void main(String[] args) {
         System.out.print("\033[H\033[2J");
@@ -65,7 +64,6 @@ public class Main {
     }
 
     public static void run(String line) throws IOException, InterruptedException {
-        // Even if line is empty, it counts as a command interaction that triggers prompt reaping
         if (line == null || line.trim().isEmpty()) {
             return;
         }
@@ -214,11 +212,6 @@ public class Main {
         }
     }
 
-    /**
-     * Shared reaping logic utilized at prompt hooks and inside the jobs command.
-     * * @param printAllRemaining If true, print both 'Running' and newly 'Done' jobs (used for 'jobs' builtin).
-     * If false, only print newly transitioned 'Done' jobs (used before prompt).
-     */
     private static void reapBackgroundJobs(boolean printAllRemaining) {
         // 1. Refresh job statuses safely based on process viability
         for (BackgroundJob job : activeJobs) {
@@ -433,12 +426,39 @@ public class Main {
         Process process = builder.start();
 
         if (runInBackground) {
+            // First, briefly refresh job statuses to ensure we aren't counting dead, unpurged processes
+            for (BackgroundJob job : activeJobs) {
+                if (!job.process.isAlive() && job.status.equals("Running")) {
+                    job.status = "Done";
+                    if (job.commandString.endsWith(" &")) {
+                        job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
+                    }
+                }
+            }
+
+            // Calculate assigned index recycling dynamically using only jobs that aren't fully completed and reported
+            int assignedJobNumber = 1;
+            int highestNum = 0;
+            boolean hasActiveJobs = false;
+
+            for (BackgroundJob job : activeJobs) {
+                if (!job.wasReportedDone) {
+                    hasActiveJobs = true;
+                    if (job.javaJobNumber > highestNum) {
+                        highestNum = job.javaJobNumber;
+                    }
+                }
+            }
+
+            if (hasActiveJobs) {
+                assignedJobNumber = highestNum + 1; // 1 higher than current maximum active job
+            }
+
             long pid = process.pid();
-            System.out.println("[" + nextJobNumber + "] " + pid);
+            System.out.println("[" + assignedJobNumber + "] " + pid);
             System.out.flush();
 
-            activeJobs.add(new BackgroundJob(nextJobNumber, pid, process, rawCommandText, "Running"));
-            nextJobNumber++;
+            activeJobs.add(new BackgroundJob(assignedJobNumber, pid, process, rawCommandText, "Running"));
         } else {
             process.waitFor();
         }
