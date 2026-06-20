@@ -19,7 +19,6 @@ public class Main {
     private static class BackgroundJob {
         int javaJobNumber;
         long pid;
-        // For pipelines, we'll store the last process in the pipeline chain to track completion
         Process process; 
         String commandString;
         String status; 
@@ -37,6 +36,16 @@ public class Main {
     private static final List<BackgroundJob> activeJobs = new ArrayList<>();
 
     public static void main(String[] args) {
+        // --- HOOK FOR PIPELINE BUILT-IN ISOLATED SUBPROCESS WORKERS ---
+        if (args.length > 0 && args[0].equals("--internal-builtin")) {
+            try {
+                executeInternalSubprocessBuiltin(Arrays.copyOfRange(args, 1, args.length));
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            System.exit(0);
+        }
+
         System.out.print("\033[H\033[2J");
         System.out.flush();
 
@@ -44,7 +53,6 @@ public class Main {
 
         try {
             while (true) {
-                // REAPING POINT 1: Check and report finished jobs automatically before each prompt
                 reapBackgroundJobs(false);
 
                 System.out.print("$ ");
@@ -62,6 +70,40 @@ public class Main {
         } finally {
             scanner.close();
         }
+    }
+
+    /**
+     * Executes built-ins inside a pipeline subprocess worker context, ensuring stdout streams properly.
+     */
+    private static void executeInternalSubprocessBuiltin(String[] argsArray) throws IOException {
+        if (argsArray.length == 0) return;
+        List<String> args = new ArrayList<>(Arrays.asList(argsArray));
+        String command = args.get(0);
+
+        switch (command) {
+            case "echo" -> {
+                String output = String.join(" ", args.subList(1, args.size()));
+                System.out.println(output);
+            }
+            case "pwd" -> {
+                System.out.println(currentDirectory.toString());
+            }
+            case "type" -> {
+                if (args.size() < 2) return;
+                String name = args.get(1);
+                if (BUILTINS.contains(name)) {
+                    System.out.println(name + " is a shell builtin");
+                } else {
+                    Optional<Path> executable = resolveCommand(name);
+                    if (executable.isPresent()) {
+                        System.out.println(name + " is " + executable.get().toAbsolutePath());
+                    } else {
+                        System.out.println(name + ": not found");
+                    }
+                }
+            }
+        }
+        System.out.flush();
     }
 
     public static void run(String line) throws IOException, InterruptedException {
@@ -112,7 +154,6 @@ public class Main {
             return;
         }
 
-        // Check if this command contains a pipeline operator
         if (args.contains("|")) {
             runPipeline(args, redirectIndex, errorRedirectIndex, appendOutput, appendError, runInBackground, rawCommandText);
             return;
@@ -268,7 +309,6 @@ public class Main {
             boolean runInBackground,
             String rawCommandText) throws IOException, InterruptedException {
 
-        // 1. Split arguments into distinct commands by the "|" pipe operator
         List<List<String>> commandsTokens = new ArrayList<>();
         List<String> currentCmd = new ArrayList<>();
 
@@ -286,12 +326,12 @@ public class Main {
             commandsTokens.add(currentCmd);
         }
 
-        // 2. Generate standard ProcessBuilders for each segmented pipeline command chunk
         List<ProcessBuilder> builders = new ArrayList<>();
+        String javaClassPath = System.getProperty("java.class.path");
+
         for (int i = 0; i < commandsTokens.size(); i++) {
             List<String> cmdArgs = commandsTokens.get(i);
             
-            // Clean up file redirect tokens out of command argument execution array if they land in the last segment
             if (i == commandsTokens.size() - 1) {
                 int cutIndex = cmdArgs.size();
                 for (int j = 0; j < cmdArgs.size(); j++) {
@@ -303,15 +343,28 @@ public class Main {
                 cmdArgs = cmdArgs.subList(0, cutIndex);
             }
 
-            ProcessBuilder builder = new ProcessBuilder(cmdArgs);
+            ProcessBuilder builder;
+            String firstToken = cmdArgs.get(0);
+
+            // If the chunk is a built-in command, invoke an internal copy worker process
+            if (BUILTINS.contains(firstToken)) {
+                List<String> workerCmd = new ArrayList<>();
+                workerCmd.add("java");
+                workerCmd.add("-cp");
+                workerCmd.add(javaClassPath);
+                workerCmd.add("Main");
+                workerCmd.add("--internal-builtin");
+                workerCmd.addAll(cmdArgs);
+                builder = new ProcessBuilder(workerCmd);
+            } else {
+                builder = new ProcessBuilder(cmdArgs);
+            }
+
             builder.directory(currentDirectory.toFile());
-            
-            // Default first and intermediate error streams to pass to master console shell context
             builder.redirectError(ProcessBuilder.Redirect.INHERIT);
             builders.add(builder);
         }
 
-        // 3. Apply optional output or error redirects exclusively to the final process exit sink inside our pipeline chain
         ProcessBuilder lastBuilder = builders.get(builders.size() - 1);
         if (redirectIndex != -1) {
             String targetFile = args.get(redirectIndex + 1);
@@ -333,12 +386,10 @@ public class Main {
             }
         }
 
-        // 4. Start pipeline using Java's built-in process streaming orchestration engine
         List<Process> pipeline = ProcessBuilder.startPipeline(builders);
         Process lastProcess = pipeline.get(pipeline.size() - 1);
 
         if (runInBackground) {
-            // Briefly refresh old jobs status before calculation to guarantee flawless job counter recycling
             for (BackgroundJob job : activeJobs) {
                 if (!job.process.isAlive() && job.status.equals("Running")) {
                     job.status = "Done";
@@ -368,7 +419,6 @@ public class Main {
 
             activeJobs.add(new BackgroundJob(assignedJobNumber, pid, lastProcess, rawCommandText, "Running"));
         } else {
-            // Foreground pipelines block until the terminal output command completes execution
             lastProcess.waitFor();
         }
     }
