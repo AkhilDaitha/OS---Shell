@@ -144,7 +144,7 @@ public class Main {
                 if (redirectIndex != -1) {
                     if (appendOutput) {
                         Files.writeString(
-                                Paths.get(args.get(redirectIndex + 1)),
+                                Paths.get(redirectIndex + 1),
                                 output + System.lineSeparator(),
                                 java.nio.file.StandardOpenOption.CREATE,
                                 java.nio.file.StandardOpenOption.APPEND);
@@ -196,26 +196,27 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // Update live states before determining rankings
+                // 1. Loop through all jobs and check for completion status
                 for (BackgroundJob job : activeJobs) {
                     if (!job.process.isAlive() && job.status.equals("Running")) {
                         job.status = "Done";
-                        // If the job finished, strip trailing ' &' per target guidelines
+                        // Done entries don't have a trailing &
                         if (job.commandString.endsWith(" &")) {
                             job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
                         }
                     }
                 }
 
+                // 2. Output current snapshot using dynamic marker calculation rules
                 int totalJobs = activeJobs.size();
                 for (int i = 0; i < totalJobs; i++) {
                     BackgroundJob job = activeJobs.get(i);
                     char marker = ' ';
                     
                     if (i == totalJobs - 1) {
-                        marker = '+';
+                        marker = '+'; // Most recent remaining job
                     } else if (i == totalJobs - 2) {
-                        marker = '-';
+                        marker = '-'; // Second most recent remaining job
                     }
 
                     System.out.printf("[%d]%c %-24s%s\n", job.javaJobNumber, marker, job.status, job.commandString);
@@ -226,7 +227,7 @@ public class Main {
                 }
                 System.out.flush();
 
-                // Clean out tasks marked reported from the active job tracker array
+                // 3. Purge reported Done entries from the tracking list
                 Iterator<BackgroundJob> iterator = activeJobs.iterator();
                 while (iterator.hasNext()) {
                     if (iterator.next().wasReportedDone) {
