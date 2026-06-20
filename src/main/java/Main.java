@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Scanner;
@@ -18,12 +19,15 @@ public class Main {
     private static class BackgroundJob {
         int javaJobNumber;
         long pid;
+        Process process;
         String commandString;
-        String status;
+        String status; 
+        boolean wasReportedDone = false;
 
-        BackgroundJob(int javaJobNumber, long pid, String commandString, String status) {
+        BackgroundJob(int javaJobNumber, long pid, Process process, String commandString, String status) {
             this.javaJobNumber = javaJobNumber;
             this.pid = pid;
+            this.process = process;
             this.commandString = commandString;
             this.status = status;
         }
@@ -192,22 +196,43 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
+                // Update live states before determining rankings
+                for (BackgroundJob job : activeJobs) {
+                    if (!job.process.isAlive() && job.status.equals("Running")) {
+                        job.status = "Done";
+                        // If the job finished, strip trailing ' &' per target guidelines
+                        if (job.commandString.endsWith(" &")) {
+                            job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
+                        }
+                    }
+                }
+
                 int totalJobs = activeJobs.size();
                 for (int i = 0; i < totalJobs; i++) {
                     BackgroundJob job = activeJobs.get(i);
                     char marker = ' ';
                     
-                    // Assign markers relative to array insertion order
                     if (i == totalJobs - 1) {
-                        marker = '+'; // Most recent
+                        marker = '+';
                     } else if (i == totalJobs - 2) {
-                        marker = '-'; // Second most recent
+                        marker = '-';
                     }
 
-                    // %-24s pads the status field precisely to 24 characters total width
                     System.out.printf("[%d]%c %-24s%s\n", job.javaJobNumber, marker, job.status, job.commandString);
+                    
+                    if (job.status.equals("Done")) {
+                        job.wasReportedDone = true;
+                    }
                 }
                 System.out.flush();
+
+                // Clean out tasks marked reported from the active job tracker array
+                Iterator<BackgroundJob> iterator = activeJobs.iterator();
+                while (iterator.hasNext()) {
+                    if (iterator.next().wasReportedDone) {
+                        iterator.remove();
+                    }
+                }
             }
 
             default -> {
@@ -394,7 +419,7 @@ public class Main {
             System.out.println("[" + nextJobNumber + "] " + pid);
             System.out.flush();
 
-            activeJobs.add(new BackgroundJob(nextJobNumber, pid, rawCommandText, "Running"));
+            activeJobs.add(new BackgroundJob(nextJobNumber, pid, process, rawCommandText, "Running"));
             nextJobNumber++;
         } else {
             process.waitFor();
