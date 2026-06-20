@@ -28,7 +28,12 @@ public class Main {
             this.javaJobNumber = javaJobNumber;
             this.pid = pid;
             this.process = process;
-            this.commandString = commandString;
+            // Cleanly trim any trailing background operator immediately upon registration
+            if (commandString.endsWith(" &")) {
+                this.commandString = commandString.substring(0, commandString.length() - 2).trim();
+            } else {
+                this.commandString = commandString.trim();
+            }
             this.status = status;
         }
     }
@@ -36,7 +41,6 @@ public class Main {
     private static final List<BackgroundJob> activeJobs = new ArrayList<>();
 
     public static void main(String[] args) {
-        // Intercept pipeline built-in isolated worker processes
         if (args.length > 0 && args[0].equals("--internal-builtin")) {
             try {
                 executeInternalSubprocessBuiltin(Arrays.copyOfRange(args, 1, args.length));
@@ -260,9 +264,6 @@ public class Main {
         for (BackgroundJob job : activeJobs) {
             if (!job.process.isAlive() && job.status.equals("Running")) {
                 job.status = "Done";
-                if (job.commandString.endsWith(" &")) {
-                    job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
-                }
             }
         }
 
@@ -306,7 +307,6 @@ public class Main {
             boolean runInBackground,
             String rawCommandText) throws IOException, InterruptedException {
 
-        // 1. Fragment multi-stage commands across an infinite number of '|' symbols
         List<List<String>> commandsTokens = new ArrayList<>();
         List<String> currentCmd = new ArrayList<>();
 
@@ -330,7 +330,6 @@ public class Main {
         for (int i = 0; i < commandsTokens.size(); i++) {
             List<String> cmdArgs = commandsTokens.get(i);
             
-            // Clean redirection tokens safely out of the executable argument arrays
             if (i == commandsTokens.size() - 1) {
                 int cutIndex = cmdArgs.size();
                 for (int j = 0; j < cmdArgs.size(); j++) {
@@ -359,13 +358,10 @@ public class Main {
             }
 
             builder.directory(currentDirectory.toFile());
-            
-            // Allow intermediate pipeline segments to report standard errors natively to console streams
             builder.redirectError(ProcessBuilder.Redirect.INHERIT);
             builders.add(builder);
         }
 
-        // Apply redirection flags selectively on the final pipeline sink segment
         ProcessBuilder lastBuilder = builders.get(builders.size() - 1);
         if (redirectIndex != -1) {
             String targetFile = args.get(redirectIndex + 1);
@@ -387,7 +383,6 @@ public class Main {
             }
         }
 
-        // Start the chained sequence using Java's built-in process streaming orchestration engine
         List<Process> pipeline = ProcessBuilder.startPipeline(builders);
         Process lastProcess = pipeline.get(pipeline.size() - 1);
 
@@ -421,7 +416,6 @@ public class Main {
 
             activeJobs.add(new BackgroundJob(assignedJobNumber, pid, lastProcess, rawCommandText, "Running"));
         } else {
-            // Block terminal interface loop until the final pipeline process completely finishes
             lastProcess.waitFor();
         }
     }
