@@ -15,8 +15,25 @@ public class Main {
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
     private static Path currentDirectory = Paths.get("").toAbsolutePath();
 
+    // Data structure to track background jobs
+    private static class BackgroundJob {
+        int jobNumber;
+        long pid;
+        String commandString;
+        String status;
+
+        BackgroundJob(int jobNumber, long pid, String commandString, String status) {
+            this.jobNumber = jobNumber;
+            this.pid = pid;
+            this.commandString = commandString;
+            this.status = status;
+        }
+    }
+
+    private static final List<BackgroundJob> activeJobs = new ArrayList<>();
+    private static int nextJobNumber = 1;
+
     public static void main(String[] args) {
-        // Clear terminal screen configuration
         System.out.print("\033[H\033[2J");
         System.out.flush();
 
@@ -46,16 +63,18 @@ public class Main {
             return;
         }
 
+        // Save the raw clean representation of the command for jobs tracking before altering args
+        String rawCommandText = line.trim();
+
         List<String> args = parseArguments(line);
         if (args.isEmpty()) {
             return;
         }
 
-        // Check if the command should run in the background
         boolean runInBackground = false;
         if (args.get(args.size() - 1).equals("&")) {
             runInBackground = true;
-            args.remove(args.size() - 1); // Strip '&' from executable targets
+            args.remove(args.size() - 1);
         }
 
         int redirectIndex = -1;
@@ -175,12 +194,17 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // Return empty implementation per stage guidelines
+                // List background jobs with a total padding of 24 characters for the status field
+                for (BackgroundJob job : activeJobs) {
+                    // %-24s pads "Running" with spaces up to 24 characters wide
+                    System.out.printf("[%d]+ %-24s%s\n", job.jobNumber, job.status, job.commandString);
+                }
+                System.out.flush();
             }
 
             default -> {
                 if (resolveCommand(command).isPresent()) {
-                    runExternal(args, redirectIndex, errorRedirectIndex, appendOutput, appendError, runInBackground);
+                    runExternal(args, redirectIndex, errorRedirectIndex, appendOutput, appendError, runInBackground, rawCommandText);
                 } else {
                     System.out.println(command + ": command not found");
                 }
@@ -195,7 +219,7 @@ public class Main {
         boolean inDoubleQuotes = false;
 
         for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
+            char c = line.length() > i ? line.charAt(i) : ' ';
 
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
@@ -317,7 +341,8 @@ public class Main {
             int errorRedirectIndex,
             boolean appendOutput,
             boolean appendError,
-            boolean runInBackground)
+            boolean runInBackground,
+            String rawCommandText)
             throws IOException, InterruptedException {
 
         int cutIndex = args.size();
@@ -332,7 +357,6 @@ public class Main {
         ProcessBuilder builder = new ProcessBuilder(commandArgs);
         builder.directory(currentDirectory.toFile());
 
-        // Redirect configurations (Inherits standard shell streams if index == -1)
         if (redirectIndex != -1) {
             if (appendOutput) {
                 builder.redirectOutput(
@@ -358,13 +382,14 @@ public class Main {
         Process process = builder.start();
 
         if (runInBackground) {
-            // Print background notification format: [1] PID
             long pid = process.pid();
-            System.out.println("[1] " + pid);
+            System.out.println("[" + nextJobNumber + "] " + pid);
             System.out.flush();
-            // Asynchronous execution requirement: completely avoid process.waitFor()
+
+            // Track background process metadata
+            activeJobs.add(new BackgroundJob(nextJobNumber, pid, rawCommandText, "Running"));
+            nextJobNumber++;
         } else {
-            // Foreground execution block
             process.waitFor();
         }
     }
