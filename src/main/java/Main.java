@@ -80,14 +80,13 @@ public class Main {
                     i++;
                 }
                 i++;
-            } else if (c == '"') {
-                i++;
-                while (i < input.length() && input.charAt(i) != '"') {
-                    current.append(input.charAt(i));
-                    i++;
-                }
-                i++;
-            } else if (c == ' ' || c == '\t') {
+            } else if (c == '\\') {
+    i++;
+    if (i < input.length()) {
+        current.append(input.charAt(i));
+        i++;
+    }
+} else if (c == ' ' || c == '\t') {
                 if (current.length() > 0) {
                     tokens.add(current.toString());
                     current.setLength(0);
