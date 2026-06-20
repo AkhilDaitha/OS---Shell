@@ -3,9 +3,11 @@ import java.util.Set;
 import java.io.File;
 
 public class Main {
+    static String currentDir = System.getProperty("user.dir");
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
-        Set<String> builtins = Set.of("echo", "exit", "type", "pwd");
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
 
         while (true) {
             System.out.print("$ ");
@@ -19,7 +21,15 @@ public class Main {
             } else if (cmd.equals("echo")) {
                 System.out.println(input.substring(5));
             } else if (cmd.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDir);
+            } else if (cmd.equals("cd")) {
+                String path = parts[1];
+                File dir = new File(path);
+                if (dir.isAbsolute() && dir.isDirectory()) {
+                    currentDir = dir.getCanonicalPath();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
             } else if (cmd.equals("type")) {
                 String arg = parts[1];
                 if (builtins.contains(arg)) {
@@ -37,6 +47,7 @@ public class Main {
                 if (path != null) {
                     ProcessBuilder pb = new ProcessBuilder(parts);
                     pb.inheritIO();
+                    pb.directory(new File(currentDir));
                     Process p = pb.start();
                     p.waitFor();
                 } else {
