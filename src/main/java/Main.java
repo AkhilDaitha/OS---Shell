@@ -55,7 +55,7 @@ public class Main {
         boolean runInBackground = false;
         if (args.get(args.size() - 1).equals("&")) {
             runInBackground = true;
-            args.remove(args.size() - 1); // Remove '&' from the actual executable arguments
+            args.remove(args.size() - 1); // Strip '&' from executable targets
         }
 
         int redirectIndex = -1;
@@ -175,7 +175,7 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // Return empty implementation per challenge steps
+                // Return empty implementation per stage guidelines
             }
 
             default -> {
@@ -332,6 +332,7 @@ public class Main {
         ProcessBuilder builder = new ProcessBuilder(commandArgs);
         builder.directory(currentDirectory.toFile());
 
+        // Redirect configurations (Inherits standard shell streams if index == -1)
         if (redirectIndex != -1) {
             if (appendOutput) {
                 builder.redirectOutput(
@@ -357,10 +358,11 @@ public class Main {
         Process process = builder.start();
 
         if (runInBackground) {
-            // Print background notification formatting: [JOB_NUMBER] PID
+            // Print background notification format: [1] PID
             long pid = process.pid();
             System.out.println("[1] " + pid);
-            // Do not call process.waitFor() so it runs asynchronously!
+            System.out.flush();
+            // Asynchronous execution requirement: completely avoid process.waitFor()
         } else {
             // Foreground execution block
             process.waitFor();
