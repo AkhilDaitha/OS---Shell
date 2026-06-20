@@ -16,7 +16,7 @@ public class Main {
     private static Path currentDirectory = Paths.get("").toAbsolutePath();
 
     public static void main(String[] args) {
-        // Clear terminal screen
+        // Clear terminal screen configuration
         System.out.print("\033[H\033[2J");
         System.out.flush();
 
@@ -51,6 +51,13 @@ public class Main {
             return;
         }
 
+        // Check if the command should run in the background
+        boolean runInBackground = false;
+        if (args.get(args.size() - 1).equals("&")) {
+            runInBackground = true;
+            args.remove(args.size() - 1); // Remove '&' from the actual executable arguments
+        }
+
         int redirectIndex = -1;
         int errorRedirectIndex = -1;
 
@@ -75,6 +82,10 @@ public class Main {
         boolean appendError = false;
         if (errorRedirectIndex != -1) {
             appendError = args.get(errorRedirectIndex).equals("2>>");
+        }
+
+        if (args.isEmpty()) {
+            return;
         }
 
         String command = args.get(0);
@@ -164,12 +175,12 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // Empty implementation for the current background jobs stage requirement
+                // Return empty implementation per challenge steps
             }
 
             default -> {
                 if (resolveCommand(command).isPresent()) {
-                    runExternal(args, redirectIndex, errorRedirectIndex, appendOutput, appendError);
+                    runExternal(args, redirectIndex, errorRedirectIndex, appendOutput, appendError, runInBackground);
                 } else {
                     System.out.println(command + ": command not found");
                 }
@@ -305,7 +316,8 @@ public class Main {
             int redirectIndex,
             int errorRedirectIndex,
             boolean appendOutput,
-            boolean appendError)
+            boolean appendError,
+            boolean runInBackground)
             throws IOException, InterruptedException {
 
         int cutIndex = args.size();
@@ -343,6 +355,15 @@ public class Main {
         }
 
         Process process = builder.start();
-        process.waitFor();
+
+        if (runInBackground) {
+            // Print background notification formatting: [JOB_NUMBER] PID
+            long pid = process.pid();
+            System.out.println("[1] " + pid);
+            // Do not call process.waitFor() so it runs asynchronously!
+        } else {
+            // Foreground execution block
+            process.waitFor();
+        }
     }
 }
