@@ -19,8 +19,11 @@ public class Main {
             if (cmd.equals("exit") || input.equals("exit 0")) {
                 System.exit(0);
             } else if (cmd.equals("echo")) {
-    String arg = input.substring(5);
+    String arg = input.substring(5).trim();
+    // Remove single quotes and join tokens
     arg = arg.replaceAll("'([^']*)'", "$1");
+    // Normalize spaces between tokens
+    arg = arg.replaceAll("\\s+", " ").trim();
     System.out.println(arg);
 } else if (cmd.equals("pwd")) {
                 System.out.println(currentDir);
