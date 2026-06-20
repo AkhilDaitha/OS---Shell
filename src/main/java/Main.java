@@ -24,6 +24,9 @@ public class Main {
                 System.out.println(currentDir);
             } else if (cmd.equals("cd")) {
                 String path = parts[1];
+                if (path.equals("~")) {
+                    path = System.getProperty("user.home");
+                }
                 File dir = new File(path);
                 if (!dir.isAbsolute()) {
                     dir = new File(currentDir, path);
