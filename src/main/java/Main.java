@@ -44,6 +44,9 @@ public class Main {
 
         try {
             while (true) {
+                // REAPING POINT 1: Check and report finished jobs automatically before each prompt
+                reapBackgroundJobs(false);
+
                 System.out.print("$ ");
                 System.out.flush();
 
@@ -62,6 +65,7 @@ public class Main {
     }
 
     public static void run(String line) throws IOException, InterruptedException {
+        // Even if line is empty, it counts as a command interaction that triggers prompt reaping
         if (line == null || line.trim().isEmpty()) {
             return;
         }
@@ -196,44 +200,8 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // 1. Loop through all jobs and check for completion status
-                for (BackgroundJob job : activeJobs) {
-                    if (!job.process.isAlive() && job.status.equals("Running")) {
-                        job.status = "Done";
-                        // Done entries don't have a trailing &
-                        if (job.commandString.endsWith(" &")) {
-                            job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
-                        }
-                    }
-                }
-
-                // 2. Output current snapshot using dynamic marker calculation rules
-                int totalJobs = activeJobs.size();
-                for (int i = 0; i < totalJobs; i++) {
-                    BackgroundJob job = activeJobs.get(i);
-                    char marker = ' ';
-                    
-                    if (i == totalJobs - 1) {
-                        marker = '+'; // Most recent remaining job
-                    } else if (i == totalJobs - 2) {
-                        marker = '-'; // Second most recent remaining job
-                    }
-
-                    System.out.printf("[%d]%c %-24s%s\n", job.javaJobNumber, marker, job.status, job.commandString);
-                    
-                    if (job.status.equals("Done")) {
-                        job.wasReportedDone = true;
-                    }
-                }
-                System.out.flush();
-
-                // 3. Purge reported Done entries from the tracking list
-                Iterator<BackgroundJob> iterator = activeJobs.iterator();
-                while (iterator.hasNext()) {
-                    if (iterator.next().wasReportedDone) {
-                        iterator.remove();
-                    }
-                }
+                // REAPING POINT 2: Explicitly print all live snapshot lines inside the jobs builtin command
+                reapBackgroundJobs(true);
             }
 
             default -> {
@@ -242,6 +210,55 @@ public class Main {
                 } else {
                     System.out.println(command + ": command not found");
                 }
+            }
+        }
+    }
+
+    /**
+     * Shared reaping logic utilized at prompt hooks and inside the jobs command.
+     * * @param printAllRemaining If true, print both 'Running' and newly 'Done' jobs (used for 'jobs' builtin).
+     * If false, only print newly transitioned 'Done' jobs (used before prompt).
+     */
+    private static void reapBackgroundJobs(boolean printAllRemaining) {
+        // 1. Refresh job statuses safely based on process viability
+        for (BackgroundJob job : activeJobs) {
+            if (!job.process.isAlive() && job.status.equals("Running")) {
+                job.status = "Done";
+                if (job.commandString.endsWith(" &")) {
+                    job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
+                }
+            }
+        }
+
+        // 2. Output snapshots using dynamic index calculations matching remaining jobs
+        int totalJobs = activeJobs.size();
+        for (int i = 0; i < totalJobs; i++) {
+            BackgroundJob job = activeJobs.get(i);
+            
+            boolean shouldPrint = printAllRemaining || job.status.equals("Done");
+
+            if (shouldPrint) {
+                char marker = ' ';
+                if (i == totalJobs - 1) {
+                    marker = '+';
+                } else if (i == totalJobs - 2) {
+                    marker = '-';
+                }
+
+                System.out.printf("[%d]%c %-24s%s\n", job.javaJobNumber, marker, job.status, job.commandString);
+            }
+
+            if (job.status.equals("Done")) {
+                job.wasReportedDone = true;
+            }
+        }
+        System.out.flush();
+
+        // 3. Purge jobs from the list that have completed their display obligations
+        Iterator<BackgroundJob> iterator = activeJobs.iterator();
+        while (iterator.hasNext()) {
+            if (iterator.next().wasReportedDone) {
+                iterator.remove();
             }
         }
     }
