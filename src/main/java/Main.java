@@ -11,25 +11,35 @@ public class Main {
             System.out.print("$ ");
             System.out.flush();
             String input = scanner.nextLine().trim();
+            String[] parts = input.split("\\s+");
+            String cmd = parts[0];
 
-            if (input.equals("exit") || input.equals("exit 0")) {
+            if (cmd.equals("exit") || input.equals("exit 0")) {
                 System.exit(0);
-            } else if (input.startsWith("echo ")) {
+            } else if (cmd.equals("echo")) {
                 System.out.println(input.substring(5));
-            } else if (input.startsWith("type ")) {
-                String cmd = input.substring(5).trim();
-                if (builtins.contains(cmd)) {
-                    System.out.println(cmd + " is a shell builtin");
+            } else if (cmd.equals("type")) {
+                String arg = parts[1];
+                if (builtins.contains(arg)) {
+                    System.out.println(arg + " is a shell builtin");
                 } else {
-                    String path = findInPath(cmd);
+                    String path = findInPath(arg);
                     if (path != null) {
-                        System.out.println(cmd + " is " + path);
+                        System.out.println(arg + " is " + path);
                     } else {
-                        System.out.println(cmd + ": not found");
+                        System.out.println(arg + ": not found");
                     }
                 }
             } else {
-                System.out.println(input + ": command not found");
+                String path = findInPath(cmd);
+                if (path != null) {
+                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    pb.inheritIO();
+                    Process p = pb.start();
+                    p.waitFor();
+                } else {
+                    System.out.println(cmd + ": command not found");
+                }
             }
         }
     }
