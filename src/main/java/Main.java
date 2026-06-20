@@ -144,7 +144,7 @@ public class Main {
                 if (redirectIndex != -1) {
                     if (appendOutput) {
                         Files.writeString(
-                                Paths.get(redirectIndex + 1),
+                                Paths.get(args.get(redirectIndex + 1)),
                                 output + System.lineSeparator(),
                                 java.nio.file.StandardOpenOption.CREATE,
                                 java.nio.file.StandardOpenOption.APPEND);
