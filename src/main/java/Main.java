@@ -1,5 +1,7 @@
 import java.util.Scanner;
 import java.util.Set;
+import java.util.List;
+import java.util.ArrayList;
 import java.io.File;
 
 public class Main {
@@ -13,20 +15,19 @@ public class Main {
             System.out.print("$ ");
             System.out.flush();
             String input = scanner.nextLine().trim();
-            String[] parts = input.split("\\s+");
-            String cmd = parts[0];
+            List<String> tokens = tokenize(input);
+            if (tokens.isEmpty()) continue;
+            String cmd = tokens.get(0);
 
             if (cmd.equals("exit") || input.equals("exit 0")) {
                 System.exit(0);
             } else if (cmd.equals("echo")) {
-                String arg = input.substring(5).trim();
-                arg = arg.replaceAll("'([^']*)'", "$1");
-                arg = arg.replaceAll("\\s+", " ").trim();
-                System.out.println(arg);
+                List<String> echoArgs = tokens.subList(1, tokens.size());
+                System.out.println(String.join(" ", echoArgs));
             } else if (cmd.equals("pwd")) {
                 System.out.println(currentDir);
             } else if (cmd.equals("cd")) {
-                String path = parts[1];
+                String path = tokens.get(1);
                 if (path.equals("~")) {
                     path = System.getenv("HOME");
                 }
@@ -40,7 +41,7 @@ public class Main {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
             } else if (cmd.equals("type")) {
-                String arg = parts[1];
+                String arg = tokens.get(1);
                 if (builtins.contains(arg)) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
@@ -54,7 +55,7 @@ public class Main {
             } else {
                 String path = findInPath(cmd);
                 if (path != null) {
-                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    ProcessBuilder pb = new ProcessBuilder(tokens);
                     pb.inheritIO();
                     pb.directory(new File(currentDir));
                     Process p = pb.start();
@@ -64,6 +65,35 @@ public class Main {
                 }
             }
         }
+    }
+
+    static List<String> tokenize(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        int i = 0;
+        while (i < input.length()) {
+            char c = input.charAt(i);
+            if (c == '\'') {
+                // read until closing single quote
+                i++;
+                while (i < input.length() && input.charAt(i) != '\'') {
+                    current.append(input.charAt(i));
+                    i++;
+                }
+                i++; // skip closing quote
+            } else if (c == ' ' || c == '\t') {
+                if (current.length() > 0) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                }
+                i++;
+            } else {
+                current.append(c);
+                i++;
+            }
+        }
+        if (current.length() > 0) tokens.add(current.toString());
+        return tokens;
     }
 
     static String findInPath(String cmd) {
