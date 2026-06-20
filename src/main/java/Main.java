@@ -5,7 +5,7 @@ import java.io.File;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
-        Set<String> builtins = Set.of("echo", "exit", "type");
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd");
 
         while (true) {
             System.out.print("$ ");
@@ -18,6 +18,8 @@ public class Main {
                 System.exit(0);
             } else if (cmd.equals("echo")) {
                 System.out.println(input.substring(5));
+            } else if (cmd.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
             } else if (cmd.equals("type")) {
                 String arg = parts[1];
                 if (builtins.contains(arg)) {
