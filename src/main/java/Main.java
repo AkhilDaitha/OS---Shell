@@ -7,32 +7,58 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Scanner;
 import java.util.Set;
 
-public class Shell {
+public class Main {
 
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
+    private static Path currentDirectory = Paths.get("").toAbsolutePath();
 
-    private Path currentDirectory = Paths.get("").toAbsolutePath();
+    public static void main(String[] args) {
+        // Clear terminal screen
+        System.out.print("\033[H\033[2J");
+        System.out.flush();
 
-    public void run(String line) throws IOException, InterruptedException {
+        Scanner scanner = new Scanner(System.in);
 
+        try {
+            while (true) {
+                System.out.print("$ ");
+                System.out.flush();
+
+                if (!scanner.hasNextLine()) {
+                    break;
+                }
+
+                String line = scanner.nextLine();
+                run(line);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        } finally {
+            scanner.close();
+        }
+    }
+
+    public static void run(String line) throws IOException, InterruptedException {
         if (line == null || line.trim().isEmpty()) {
             return;
         }
 
         List<String> args = parseArguments(line);
+        if (args.isEmpty()) {
+            return;
+        }
 
         int redirectIndex = -1;
         int errorRedirectIndex = -1;
 
         for (int i = 0; i < args.size(); i++) {
-
             if (args.get(i).equals(">")
                     || args.get(i).equals("1>")
                     || args.get(i).equals(">>")
                     || args.get(i).equals("1>>")) {
-
                 redirectIndex = i;
             }
 
@@ -40,21 +66,15 @@ public class Shell {
                 errorRedirectIndex = i;
             }
         }
-        boolean appendOutput = false;
 
+        boolean appendOutput = false;
         if (redirectIndex != -1) {
-            appendOutput =
-                    args.get(redirectIndex).equals(">>") || args.get(redirectIndex).equals("1>>");
+            appendOutput = args.get(redirectIndex).equals(">>") || args.get(redirectIndex).equals("1>>");
         }
 
         boolean appendError = false;
-
         if (errorRedirectIndex != -1) {
             appendError = args.get(errorRedirectIndex).equals("2>>");
-        }
-
-        if (args.isEmpty()) {
-            return;
         }
 
         String command = args.get(0);
@@ -62,52 +82,41 @@ public class Shell {
         switch (command) {
             case "exit" -> {
                 int status = 0;
-
                 if (args.size() > 1) {
                     status = Integer.parseInt(args.get(1));
                 }
-
                 System.exit(status);
             }
 
             case "echo" -> {
                 int endIndex = args.size();
-
                 if (redirectIndex != -1) {
                     endIndex = Math.min(endIndex, redirectIndex);
                 }
-
                 if (errorRedirectIndex != -1) {
                     endIndex = Math.min(endIndex, errorRedirectIndex);
                 }
 
                 String output = String.join(" ", args.subList(1, endIndex));
                 if (errorRedirectIndex != -1) {
-
                     if (appendError) {
-
                         Files.writeString(
                                 Paths.get(args.get(errorRedirectIndex + 1)),
                                 "",
                                 java.nio.file.StandardOpenOption.CREATE,
                                 java.nio.file.StandardOpenOption.APPEND);
-
                     } else {
-
                         Files.writeString(Paths.get(args.get(errorRedirectIndex + 1)), "");
                     }
                 }
                 if (redirectIndex != -1) {
                     if (appendOutput) {
-
                         Files.writeString(
                                 Paths.get(args.get(redirectIndex + 1)),
                                 output + System.lineSeparator(),
                                 java.nio.file.StandardOpenOption.CREATE,
                                 java.nio.file.StandardOpenOption.APPEND);
-
                     } else {
-
                         Files.writeString(
                                 Paths.get(args.get(redirectIndex + 1)),
                                 output + System.lineSeparator());
@@ -119,7 +128,6 @@ public class Shell {
 
             case "type" -> {
                 if (redirectIndex != -1) {
-
                     String name = args.get(1);
                     String output;
 
@@ -127,7 +135,6 @@ public class Shell {
                         output = name + " is a shell builtin";
                     } else {
                         Optional<Path> executable = resolveCommand(name);
-
                         if (executable.isPresent()) {
                             output = name + " is " + executable.get().toAbsolutePath();
                         } else {
@@ -138,7 +145,6 @@ public class Shell {
                     Files.writeString(
                             Paths.get(args.get(redirectIndex + 1)),
                             output + System.lineSeparator());
-
                 } else {
                     handleType(args);
                 }
@@ -146,7 +152,6 @@ public class Shell {
 
             case "pwd" -> {
                 String output = currentDirectory.toString();
-
                 if (redirectIndex != -1) {
                     Files.writeString(
                             Paths.get(args.get(redirectIndex + 1)),
@@ -158,7 +163,9 @@ public class Shell {
 
             case "cd" -> handleCd(args);
 
-            case "jobs" -> {}
+            case "jobs" -> {
+                // Empty implementation for the current background jobs stage requirement
+            }
 
             default -> {
                 if (resolveCommand(command).isPresent()) {
@@ -170,12 +177,9 @@ public class Shell {
         }
     }
 
-    private List<String> parseArguments(String line) {
-
+    private static List<String> parseArguments(String line) {
         List<String> args = new ArrayList<>();
-
         StringBuilder current = new StringBuilder();
-
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
 
@@ -195,13 +199,11 @@ public class Shell {
             if (c == '\\' && inDoubleQuotes) {
                 if (i + 1 < line.length()) {
                     char next = line.charAt(i + 1);
-
                     if (next == '"' || next == '\\') {
                         current.append(next);
                         i++;
                         continue;
                     }
-
                     current.append('\\');
                     continue;
                 }
@@ -216,7 +218,6 @@ public class Shell {
             }
 
             if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
-
                 if (current.length() > 0) {
                     args.add(current.toString());
                     current.setLength(0);
@@ -233,21 +234,18 @@ public class Shell {
         return args;
     }
 
-    private void handleType(List<String> args) {
-
+    private static void handleType(List<String> args) {
         if (args.size() < 2) {
             return;
         }
 
         String name = args.get(1);
-
         if (BUILTINS.contains(name)) {
             System.out.println(name + " is a shell builtin");
             return;
         }
 
         Optional<Path> executable = resolveCommand(name);
-
         if (executable.isPresent()) {
             System.out.println(name + " is " + executable.get().toAbsolutePath());
         } else {
@@ -255,22 +253,18 @@ public class Shell {
         }
     }
 
-    private void handleCd(List<String> args) throws IOException {
-
+    private static void handleCd(List<String> args) throws IOException {
         String target;
-
         if (args.size() < 2) {
             target = System.getenv("HOME");
         } else {
             target = args.get(1);
-
             if (target.equals("~")) {
                 target = System.getenv("HOME");
             }
         }
 
         Path next;
-
         if (Paths.get(target).isAbsolute()) {
             next = Paths.get(target).normalize();
         } else {
@@ -284,21 +278,16 @@ public class Shell {
         }
     }
 
-    private Optional<Path> resolveCommand(String command) {
-
+    private static Optional<Path> resolveCommand(String command) {
         Path direct = Paths.get(command);
-
         if (direct.isAbsolute() && Files.isExecutable(direct)) {
             return Optional.of(direct);
         }
-
         return findExecutable(command);
     }
 
-    private Optional<Path> findExecutable(String command) {
-
+    private static Optional<Path> findExecutable(String command) {
         String pathEnv = System.getenv("PATH");
-
         if (pathEnv == null) {
             return Optional.empty();
         }
@@ -311,7 +300,7 @@ public class Shell {
                 .findFirst();
     }
 
-    private void runExternal(
+    private static void runExternal(
             List<String> args,
             int redirectIndex,
             int errorRedirectIndex,
@@ -320,55 +309,39 @@ public class Shell {
             throws IOException, InterruptedException {
 
         int cutIndex = args.size();
-
         if (redirectIndex != -1) {
             cutIndex = Math.min(cutIndex, redirectIndex);
         }
-
         if (errorRedirectIndex != -1) {
             cutIndex = Math.min(cutIndex, errorRedirectIndex);
         }
 
         List<String> commandArgs = args.subList(0, cutIndex);
-
         ProcessBuilder builder = new ProcessBuilder(commandArgs);
-
         builder.directory(currentDirectory.toFile());
 
         if (redirectIndex != -1) {
-
             if (appendOutput) {
-
                 builder.redirectOutput(
                         ProcessBuilder.Redirect.appendTo(new File(args.get(redirectIndex + 1))));
-
             } else {
-
                 builder.redirectOutput(new File(args.get(redirectIndex + 1)));
             }
-        }
-
-        if (redirectIndex == -1) {
+        } else {
             builder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
         }
 
         if (errorRedirectIndex != -1) {
-
             if (appendError) {
-
                 builder.redirectError(
-                        ProcessBuilder.Redirect.appendTo(
-                                new File(args.get(errorRedirectIndex + 1))));
-
+                        ProcessBuilder.Redirect.appendTo(new File(args.get(errorRedirectIndex + 1))));
             } else {
-
                 builder.redirectError(new File(args.get(errorRedirectIndex + 1)));
             }
-
         } else {
-
             builder.redirectError(ProcessBuilder.Redirect.INHERIT);
         }
+
         Process process = builder.start();
         process.waitFor();
     }
