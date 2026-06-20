@@ -19,7 +19,8 @@ public class Main {
     private static class BackgroundJob {
         int javaJobNumber;
         long pid;
-        Process process;
+        // For pipelines, we'll store the last process in the pipeline chain to track completion
+        Process process; 
         String commandString;
         String status; 
         boolean wasReportedDone = false;
@@ -111,6 +112,12 @@ public class Main {
             return;
         }
 
+        // Check if this command contains a pipeline operator
+        if (args.contains("|")) {
+            runPipeline(args, redirectIndex, errorRedirectIndex, appendOutput, appendError, runInBackground, rawCommandText);
+            return;
+        }
+
         String command = args.get(0);
 
         switch (command) {
@@ -198,7 +205,6 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // REAPING POINT 2: Explicitly print all live snapshot lines inside the jobs builtin command
                 reapBackgroundJobs(true);
             }
 
@@ -213,7 +219,6 @@ public class Main {
     }
 
     private static void reapBackgroundJobs(boolean printAllRemaining) {
-        // 1. Refresh job statuses safely based on process viability
         for (BackgroundJob job : activeJobs) {
             if (!job.process.isAlive() && job.status.equals("Running")) {
                 job.status = "Done";
@@ -223,7 +228,6 @@ public class Main {
             }
         }
 
-        // 2. Output snapshots using dynamic index calculations matching remaining jobs
         int totalJobs = activeJobs.size();
         for (int i = 0; i < totalJobs; i++) {
             BackgroundJob job = activeJobs.get(i);
@@ -247,12 +251,125 @@ public class Main {
         }
         System.out.flush();
 
-        // 3. Purge jobs from the list that have completed their display obligations
         Iterator<BackgroundJob> iterator = activeJobs.iterator();
         while (iterator.hasNext()) {
             if (iterator.next().wasReportedDone) {
                 iterator.remove();
             }
+        }
+    }
+
+    private static void runPipeline(
+            List<String> args,
+            int redirectIndex,
+            int errorRedirectIndex,
+            boolean appendOutput,
+            boolean appendError,
+            boolean runInBackground,
+            String rawCommandText) throws IOException, InterruptedException {
+
+        // 1. Split arguments into distinct commands by the "|" pipe operator
+        List<List<String>> commandsTokens = new ArrayList<>();
+        List<String> currentCmd = new ArrayList<>();
+
+        for (String arg : args) {
+            if (arg.equals("|")) {
+                if (!currentCmd.isEmpty()) {
+                    commandsTokens.add(new ArrayList<>(currentCmd));
+                    currentCmd.clear();
+                }
+            } else {
+                currentCmd.add(arg);
+            }
+        }
+        if (!currentCmd.isEmpty()) {
+            commandsTokens.add(currentCmd);
+        }
+
+        // 2. Generate standard ProcessBuilders for each segmented pipeline command chunk
+        List<ProcessBuilder> builders = new ArrayList<>();
+        for (int i = 0; i < commandsTokens.size(); i++) {
+            List<String> cmdArgs = commandsTokens.get(i);
+            
+            // Clean up file redirect tokens out of command argument execution array if they land in the last segment
+            if (i == commandsTokens.size() - 1) {
+                int cutIndex = cmdArgs.size();
+                for (int j = 0; j < cmdArgs.size(); j++) {
+                    if (cmdArgs.get(j).equals(">") || cmdArgs.get(j).equals("1>") || cmdArgs.get(j).equals(">>") || cmdArgs.get(j).equals("1>>") ||
+                        cmdArgs.get(j).equals("2>") || cmdArgs.get(j).equals("2>>")) {
+                        cutIndex = Math.min(cutIndex, j);
+                    }
+                }
+                cmdArgs = cmdArgs.subList(0, cutIndex);
+            }
+
+            ProcessBuilder builder = new ProcessBuilder(cmdArgs);
+            builder.directory(currentDirectory.toFile());
+            
+            // Default first and intermediate error streams to pass to master console shell context
+            builder.redirectError(ProcessBuilder.Redirect.INHERIT);
+            builders.add(builder);
+        }
+
+        // 3. Apply optional output or error redirects exclusively to the final process exit sink inside our pipeline chain
+        ProcessBuilder lastBuilder = builders.get(builders.size() - 1);
+        if (redirectIndex != -1) {
+            String targetFile = args.get(redirectIndex + 1);
+            if (appendOutput) {
+                lastBuilder.redirectOutput(ProcessBuilder.Redirect.appendTo(new File(targetFile)));
+            } else {
+                lastBuilder.redirectOutput(new File(targetFile));
+            }
+        } else {
+            lastBuilder.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+
+        if (errorRedirectIndex != -1) {
+            String targetErrorFile = args.get(errorRedirectIndex + 1);
+            if (appendError) {
+                lastBuilder.redirectError(ProcessBuilder.Redirect.appendTo(new File(targetErrorFile)));
+            } else {
+                lastBuilder.redirectError(new File(targetErrorFile));
+            }
+        }
+
+        // 4. Start pipeline using Java's built-in process streaming orchestration engine
+        List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+        Process lastProcess = pipeline.get(pipeline.size() - 1);
+
+        if (runInBackground) {
+            // Briefly refresh old jobs status before calculation to guarantee flawless job counter recycling
+            for (BackgroundJob job : activeJobs) {
+                if (!job.process.isAlive() && job.status.equals("Running")) {
+                    job.status = "Done";
+                }
+            }
+
+            int assignedJobNumber = 1;
+            int highestNum = 0;
+            boolean hasActiveJobs = false;
+
+            for (BackgroundJob job : activeJobs) {
+                if (!job.wasReportedDone) {
+                    hasActiveJobs = true;
+                    if (job.javaJobNumber > highestNum) {
+                        highestNum = job.javaJobNumber;
+                    }
+                }
+            }
+
+            if (hasActiveJobs) {
+                assignedJobNumber = highestNum + 1;
+            }
+
+            long pid = lastProcess.pid();
+            System.out.println("[" + assignedJobNumber + "] " + pid);
+            System.out.flush();
+
+            activeJobs.add(new BackgroundJob(assignedJobNumber, pid, lastProcess, rawCommandText, "Running"));
+        } else {
+            // Foreground pipelines block until the terminal output command completes execution
+            lastProcess.waitFor();
         }
     }
 
@@ -426,17 +543,12 @@ public class Main {
         Process process = builder.start();
 
         if (runInBackground) {
-            // First, briefly refresh job statuses to ensure we aren't counting dead, unpurged processes
             for (BackgroundJob job : activeJobs) {
                 if (!job.process.isAlive() && job.status.equals("Running")) {
                     job.status = "Done";
-                    if (job.commandString.endsWith(" &")) {
-                        job.commandString = job.commandString.substring(0, job.commandString.length() - 2);
-                    }
                 }
             }
 
-            // Calculate assigned index recycling dynamically using only jobs that aren't fully completed and reported
             int assignedJobNumber = 1;
             int highestNum = 0;
             boolean hasActiveJobs = false;
@@ -451,7 +563,7 @@ public class Main {
             }
 
             if (hasActiveJobs) {
-                assignedJobNumber = highestNum + 1; // 1 higher than current maximum active job
+                assignedJobNumber = highestNum + 1;
             }
 
             long pid = process.pid();
