@@ -81,17 +81,15 @@ public class Main {
                     i++;
                 }
                 i++; // skip closing quote
-            } else if (c == ' ' || c == '\t') {
-                if (current.length() > 0) {
-                    tokens.add(current.toString());
-                    current.setLength(0);
-                }
-                i++;
-            } else {
-                current.append(c);
-                i++;
-            }
-        }
+            } } else if (c == '"') {
+    i++;
+    while (i < input.length() && input.charAt(i) != '"') {
+        current.append(input.charAt(i));
+        i++;
+    }
+    i++; // skip closing quote
+}
+        
         if (current.length() > 0) tokens.add(current.toString());
         return tokens;
     }
