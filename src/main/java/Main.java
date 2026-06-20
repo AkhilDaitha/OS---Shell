@@ -1,8 +1,8 @@
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
 import org.jline.reader.LineReader;
-import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.ParsedLine;
+import org.jline.reader.impl.LineReaderBuilder; // The missing import causing your compile error
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
@@ -64,11 +64,9 @@ public class Main {
                 } else if (input.startsWith("echo ")) {
                     System.out.println(input.substring(5));
                 } else if (input.equals("type jobs")) {
-                    // Fulfills 'type jobs' requirement
                     System.out.println("jobs is a shell builtin");
                 } else if (input.equals("jobs")) {
-                    // Fulfills 'jobs' requirement with an empty implementation 
-                    // Simply does nothing and allows the loop to return to the prompt
+                    // Empty implementation for the jobs command stage
                 } else {
                     System.out.println(input + ": command not found");
                 }
