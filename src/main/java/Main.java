@@ -19,8 +19,10 @@ public class Main {
             if (cmd.equals("exit") || input.equals("exit 0")) {
                 System.exit(0);
             } else if (cmd.equals("echo")) {
-                System.out.println(input.substring(5));
-            } else if (cmd.equals("pwd")) {
+    String arg = input.substring(5);
+    arg = arg.replaceAll("'([^']*)'", "$1");
+    System.out.println(arg);
+} else if (cmd.equals("pwd")) {
                 System.out.println(currentDir);
             } else if (cmd.equals("cd")) {
                 String path = parts[1];
