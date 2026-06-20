@@ -11,18 +11,20 @@ void main() {
         if (tokens.length == 0)
             continue;
 
-        var stdout = Optional.<String>empty();
-        var stderr = Optional.<String>empty();
-        var appendStdout = false;
+       var stdout = Optional.<String>empty();
+var stderr = Optional.<String>empty();
+var appendStdout = false;
+var appendStderr = false;
 
-        int i = 1;
-        while (stdout.isEmpty() && i < tokens.length - 1) {
-            switch (tokens[i++]) {
-                case "1>", ">" -> stdout = Optional.of(tokens[i]);
-                case "1>>", ">>" -> { stdout = Optional.of(tokens[i]); appendStdout = true; }
-                case "2>" -> stderr = Optional.of(tokens[i]);
-            }
-        }
+int i = 1;
+while ((stdout.isEmpty() || stderr.isEmpty()) && i < tokens.length - 1) {
+    switch (tokens[i++]) {
+        case "1>", ">" -> stdout = Optional.of(tokens[i]);
+        case "1>>", ">>" -> { stdout = Optional.of(tokens[i]); appendStdout = true; }
+        case "2>" -> stderr = Optional.of(tokens[i]);
+        case "2>>" -> { stderr = Optional.of(tokens[i]); appendStderr = true; }
+    }
+}
 
         var output = handle(Arrays.copyOfRange(tokens, 0,
                 stdout.isPresent() || stderr.isPresent()
