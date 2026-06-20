@@ -15,15 +15,14 @@ public class Main {
     private static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd", "jobs");
     private static Path currentDirectory = Paths.get("").toAbsolutePath();
 
-    // Data structure to track background jobs
     private static class BackgroundJob {
-        int jobNumber;
+        int javaJobNumber;
         long pid;
         String commandString;
         String status;
 
-        BackgroundJob(int jobNumber, long pid, String commandString, String status) {
-            this.jobNumber = jobNumber;
+        BackgroundJob(int javaJobNumber, long pid, String commandString, String status) {
+            this.javaJobNumber = javaJobNumber;
             this.pid = pid;
             this.commandString = commandString;
             this.status = status;
@@ -63,7 +62,6 @@ public class Main {
             return;
         }
 
-        // Save the raw clean representation of the command for jobs tracking before altering args
         String rawCommandText = line.trim();
 
         List<String> args = parseArguments(line);
@@ -194,10 +192,20 @@ public class Main {
             case "cd" -> handleCd(args);
 
             case "jobs" -> {
-                // List background jobs with a total padding of 24 characters for the status field
-                for (BackgroundJob job : activeJobs) {
-                    // %-24s pads "Running" with spaces up to 24 characters wide
-                    System.out.printf("[%d]+ %-24s%s\n", job.jobNumber, job.status, job.commandString);
+                int totalJobs = activeJobs.size();
+                for (int i = 0; i < totalJobs; i++) {
+                    BackgroundJob job = activeJobs.get(i);
+                    char marker = ' ';
+                    
+                    // Assign markers relative to array insertion order
+                    if (i == totalJobs - 1) {
+                        marker = '+'; // Most recent
+                    } else if (i == totalJobs - 2) {
+                        marker = '-'; // Second most recent
+                    }
+
+                    // %-24s pads the status field precisely to 24 characters total width
+                    System.out.printf("[%d]%c %-24s%s\n", job.javaJobNumber, marker, job.status, job.commandString);
                 }
                 System.out.flush();
             }
@@ -219,7 +227,7 @@ public class Main {
         boolean inDoubleQuotes = false;
 
         for (int i = 0; i < line.length(); i++) {
-            char c = line.length() > i ? line.charAt(i) : ' ';
+            char c = line.charAt(i);
 
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
@@ -386,7 +394,6 @@ public class Main {
             System.out.println("[" + nextJobNumber + "] " + pid);
             System.out.flush();
 
-            // Track background process metadata
             activeJobs.add(new BackgroundJob(nextJobNumber, pid, rawCommandText, "Running"));
             nextJobNumber++;
         } else {
