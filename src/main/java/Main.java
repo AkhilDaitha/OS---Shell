@@ -30,28 +30,34 @@ while ((stdout.isEmpty() || stderr.isEmpty()) && i < tokens.length - 1) {
                 stdout.isPresent() || stderr.isPresent()
                         ? i - 1 : tokens.length));
 
-        final boolean doAppend = appendStdout;
-        BiConsumer<Optional<String>, String> lambda = (o, str) ->
-                o.ifPresentOrElse(
-                        fs -> {
-                            try {
-                                var path = Paths.get(fs);
-                                Files.createDirectories(path.getParent());
-                                var options = doAppend
-                                        ? new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.APPEND}
-                                        : new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE};
-                                try (var fw = Files.newBufferedWriter(path, StandardCharsets.UTF_8, options)) {
-                                    fw.write(str);
-                                }
-                            } catch (IOException e) {
-                                e.printStackTrace(System.out);
-                            }
-                        },
-                        () -> System.out.append(str)
-                );
+       final boolean doAppendStdout = appendStdout;
+final boolean doAppendStderr = appendStderr;
 
-        lambda.accept(stdout, output.std());
-        lambda.accept(stderr, output.err());
+stdout.ifPresentOrElse(fs -> {
+    try {
+        var path = Paths.get(fs);
+        Files.createDirectories(path.getParent());
+        var options = doAppendStdout
+                ? new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.APPEND}
+                : new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE};
+        try (var fw = Files.newBufferedWriter(path, StandardCharsets.UTF_8, options)) {
+            fw.write(output.std());
+        }
+    } catch (IOException e) { e.printStackTrace(System.out); }
+}, () -> System.out.append(output.std()));
+
+stderr.ifPresentOrElse(fs -> {
+    try {
+        var path = Paths.get(fs);
+        Files.createDirectories(path.getParent());
+        var options = doAppendStderr
+                ? new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.APPEND}
+                : new OpenOption[]{StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE};
+        try (var fw = Files.newBufferedWriter(path, StandardCharsets.UTF_8, options)) {
+            fw.write(output.err());
+        }
+    } catch (IOException e) { e.printStackTrace(System.out); }
+}, () -> System.err.append(output.err()));
     }
 }
 
